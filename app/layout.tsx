@@ -4,6 +4,9 @@ import Navbar from "@/components/common/Navbar";
 import Footer from "@/components/common/Footer";
 import MobileBottomNav from "@/components/common/MobileBottomNav";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://kusd.org.bd"),
   title: "কিশোরগঞ্জ উপজেলা সমিতি, ঢাকা  | শেকড়ের টানে একতার বন্ধনে",

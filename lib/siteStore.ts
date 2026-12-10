@@ -253,7 +253,9 @@ export function useSiteStore() {
   };
 
   // 1. Settings
-  const updateSettings = (newSettings: Partial<SiteSettings>) => {
+  const updateSettings = async (
+    newSettings: Partial<SiteSettings>
+  ): Promise<{ success: boolean; message?: string }> => {
     setSettingsState((prev) => {
       const updated = { ...prev, ...newSettings };
       safeWriteLocal(SETTINGS_KEY, updated);
@@ -261,33 +263,41 @@ export function useSiteStore() {
       return updated;
     });
 
-    updateSupabaseSettings(newSettings).catch(() => {});
-    syncAdminMutation("upsert", "site_settings", {
-      id: "default",
-      site_title: newSettings.siteTitle,
-      sub_title: newSettings.subTitle,
-      slogan: newSettings.slogan,
-      announcement_ticker: newSettings.announcementTicker,
-      hero_headline: newSettings.heroHeadline,
-      hero_subheadline: newSettings.heroSubheadline,
-      about_heading: newSettings.aboutHeading,
-      about_text_1: newSettings.aboutText1,
-      about_text_2: newSettings.aboutText2,
-      contact_address: newSettings.contactAddress,
-      contact_phone: newSettings.contactPhone,
-      contact_email: newSettings.contactEmail,
-      bkash_number: newSettings.bkashNumber,
-      stat_members: newSettings.statMembers,
-      stat_executive: newSettings.statExecutive,
-      stat_donors: newSettings.statDonors,
-      stat_unions: newSettings.statUnions,
-      sms_balance: newSettings.smsBalance,
-      general_secretary_name: newSettings.generalSecretaryName,
-      general_secretary_signature_url: newSettings.generalSecretarySignatureUrl,
-      constitution_pdf_url: newSettings.constitutionPdfUrl,
-      offline_collected_amount: newSettings.offlineCollectedAmount,
-      updated_at: new Date().toISOString(),
-    }).catch(() => {});
+    if (typeof window === "undefined") return { success: false };
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify(newSettings),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        return {
+          success: false,
+          message: data.message || "সেটিংস ডাটাবেজে সংরক্ষণ করা যায়নি।",
+        };
+      }
+
+      if (typeof data.signatureUrl === "string") {
+        setSettingsState((prev) => {
+          const updated = {
+            ...prev,
+            generalSecretarySignatureUrl: data.signatureUrl,
+          };
+          safeWriteLocal(SETTINGS_KEY, updated);
+          triggerUpdate();
+          return updated;
+        });
+      }
+
+      return { success: true };
+    } catch {
+      return {
+        success: false,
+        message: "নেটওয়ার্ক ত্রুটির কারণে সেটিংস সংরক্ষণ করা যায়নি।",
+      };
+    }
   };
 
   // 2. Members & Authentication
@@ -1013,8 +1023,14 @@ export function useSiteStore() {
       case "members":
         setMembersState([]);
         setPendingMembersState([]);
+        setPaymentsState([]);
         safeWriteLocal(MEMBERS_KEY, []);
         safeWriteLocal(PENDING_MEMBERS_KEY, []);
+        safeWriteLocal(PAYMENTS_KEY, []);
+        break;
+      case "payments":
+        setPaymentsState([]);
+        safeWriteLocal(PAYMENTS_KEY, []);
         break;
       case "pending_members":
         setPendingMembersState([]);
@@ -1077,6 +1093,7 @@ export function useSiteStore() {
     setSmsLogsState([]);
     setBloodRequestsState([]);
     setWelfareApplicationsState([]);
+    setPaymentsState([]);
     setCurrentUserState(null);
 
     const resetSettings: SiteSettings = {
@@ -1087,9 +1104,11 @@ export function useSiteStore() {
       bkashNumber: settings.bkashNumber,
       generalSecretaryName: settings.generalSecretaryName,
       generalSecretarySignatureUrl: settings.generalSecretarySignatureUrl,
+      constitutionPdfUrl: settings.constitutionPdfUrl,
       statMembers: "০ জন",
       statExecutive: "০ জন",
       statDonors: "০ জন",
+      smsBalance: 0,
       offlineCollectedAmount: 0,
       announcementTicker: "",
     };
@@ -1108,6 +1127,7 @@ export function useSiteStore() {
     safeWriteLocal(SMS_LOGS_KEY, []);
     safeWriteLocal(BLOOD_REQ_KEY, []);
     safeWriteLocal(WELFARE_KEY, []);
+    safeWriteLocal(PAYMENTS_KEY, []);
     safeWriteLocal(SETTINGS_KEY, resetSettings);
     try {
       localStorage.removeItem(CURRENT_USER_KEY);

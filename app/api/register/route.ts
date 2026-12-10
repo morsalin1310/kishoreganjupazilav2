@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 function normalizeDateForPg(input: unknown): string | null {
   if (typeof input !== "string" || !input.trim()) return null;
   const banglaDigits: Record<string, string> = {

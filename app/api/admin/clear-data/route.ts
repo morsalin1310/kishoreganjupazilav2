@@ -5,6 +5,9 @@ import {
   getSupabaseAnonServerClient,
 } from "@/lib/supabaseAdmin";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export type ClearScope =
   | "all"
   | "notices"
@@ -137,22 +140,51 @@ export async function POST(request: Request) {
     if (scope === "all") {
       const adminClient = getSupabaseAdminClient() || getSupabaseAnonServerClient();
       if (adminClient) {
-        await adminClient
+        const { error: resetErr } = await adminClient
           .from("site_settings")
-          .update({
-            announcement_ticker: "",
-            offline_collected_amount: 0,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", "default");
+          .upsert(
+            {
+              id: "default",
+              announcement_ticker: "",
+              offline_collected_amount: 0,
+              sms_balance: 0,
+              stat_members: "০ জন",
+              stat_executive: "০ জন",
+              stat_donors: "০ জন",
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "id" }
+          );
+
+        if (resetErr && resetErr.message.includes("Could not find the")) {
+          await adminClient
+            .from("site_settings")
+            .upsert(
+              {
+                id: "default",
+                announcement_ticker: "",
+                offline_collected_amount: 0,
+                sms_balance: 0,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: "id" }
+            );
+        }
       }
     }
 
-    return NextResponse.json({
-      success: true,
-      scope,
-      results,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        scope,
+        results,
+      },
+      {
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+        },
+      }
+    );
   } catch (error: any) {
     console.error("Clear data error:", error);
     return NextResponse.json(

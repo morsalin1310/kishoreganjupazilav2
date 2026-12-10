@@ -5,6 +5,7 @@ import {
 } from "@/lib/supabaseAdmin";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 async function safeSelect(
   client: NonNullable<ReturnType<typeof getSupabaseAnonServerClient>>,
@@ -89,7 +90,7 @@ export async function GET() {
         statExecutive: rawSettings.stat_executive || "০ জন",
         statDonors: rawSettings.stat_donors || "০ জন",
         statUnions: rawSettings.stat_unions || "৯টি ইউনিয়ন",
-        constitutionPdfUrl: rawSettings.constitution_pdf_url || "/docs/kusd_constitution_2026.pdf",
+        constitutionPdfUrl: rawSettings.constitution_pdf_url || "",
         smsBalance: rawSettings.sms_balance ?? 0,
         generalSecretaryName: rawSettings.general_secretary_name || "",
         generalSecretarySignatureUrl: rawSettings.general_secretary_signature_url || "",
@@ -186,20 +187,27 @@ export async function GET() {
       }))
     : null;
 
-  return NextResponse.json({
-    configured: true,
-    settings,
-    members: membersRes.error ? null : membersRes.data || [],
-    notices: noticesRes.ok ? noticesRes.data : null,
-    events: eventsRes.ok ? eventsRes.data : null,
-    committee,
-    unionProfiles,
-    donors,
-    bloodRequests,
-    clauses: clausesRes.ok ? clausesRes.data : null,
-    gallery: galleryRes.ok ? galleryRes.data : null,
-    heritageItems,
-    welfareApplications,
-  });
+  return NextResponse.json(
+    {
+      configured: true,
+      settings,
+      members: membersRes.error ? null : membersRes.data || [],
+      notices: noticesRes.ok ? noticesRes.data : null,
+      events: eventsRes.ok ? eventsRes.data : null,
+      committee,
+      unionProfiles,
+      donors,
+      bloodRequests,
+      clauses: clausesRes.ok ? clausesRes.data : null,
+      gallery: galleryRes.ok ? galleryRes.data : null,
+      heritageItems,
+      welfareApplications,
+    },
+    {
+      headers: {
+        "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+      },
+    }
+  );
 }
 

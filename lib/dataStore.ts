@@ -33,7 +33,7 @@ export const defaultSiteSettings: SiteSettings = {
   statExecutive: "০ জন",
   statDonors: "০ জন",
   statUnions: "৯টি ইউনিয়ন",
-  constitutionPdfUrl: "/docs/kusd_constitution_2026.pdf",
+  constitutionPdfUrl: "",
   smsBalance: 0,
   generalSecretaryName: "",
   generalSecretarySignatureUrl: "",

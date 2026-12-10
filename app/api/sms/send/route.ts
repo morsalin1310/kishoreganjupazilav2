@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 // Helper: Convert Bengali digits to English
 function normalizePhoneNumber(phone: string): string {
   const banglaDigits: { [key: string]: string } = {

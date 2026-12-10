@@ -3,6 +3,7 @@ import { isAdminRequestAuthenticated } from "@/lib/adminAuth";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 const MAX_PDF_BYTES = 15 * 1024 * 1024; // 15MB
 const BUCKET_NAME = "documents";

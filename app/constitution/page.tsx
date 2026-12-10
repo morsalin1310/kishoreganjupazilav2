@@ -14,7 +14,11 @@ export default function ConstitutionPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const pdfUrl = settings.constitutionPdfUrl || "/docs/kusd_constitution_2026.pdf";
+  const rawPdfUrl = (settings.constitutionPdfUrl || "").trim();
+  const pdfUrl =
+    rawPdfUrl && rawPdfUrl !== "/docs/kusd_constitution_2026.pdf"
+      ? rawPdfUrl
+      : "";
 
   const filteredClauses = clauses.filter(
     (c) =>
@@ -40,25 +44,33 @@ export default function ConstitutionPage() {
           </p>
 
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            <a
-              href={pdfUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-emerald-50 text-[#07261B] border border-emerald-200 hover:bg-emerald-100 shadow-xs transition-all flex items-center gap-2"
-            >
-              <ExternalLink className="w-4 h-4 text-[#07261B]" />
-              গঠনতন্ত্র PDF দেখুন
-            </a>
-            <a
-              href={pdfUrl}
-              download="kusd_constitution_2026.pdf"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-6 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-[#07261B] text-[#FBBF24] hover:bg-[#0c402e] shadow-md transition-all flex items-center gap-2"
-            >
-              <Download className="w-4 h-4 text-[#FBBF24]" />
-              সম্পূর্ণ গঠনতন্ত্র (PDF) ডাউনলোড
-            </a>
+            {pdfUrl ? (
+              <>
+                <a
+                  href={pdfUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-emerald-50 text-[#07261B] border border-emerald-200 hover:bg-emerald-100 shadow-xs transition-all flex items-center gap-2"
+                >
+                  <ExternalLink className="w-4 h-4 text-[#07261B]" />
+                  গঠনতন্ত্র PDF দেখুন
+                </a>
+                <a
+                  href={pdfUrl}
+                  download="kusd_constitution_2026.pdf"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-6 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-[#07261B] text-[#FBBF24] hover:bg-[#0c402e] shadow-md transition-all flex items-center gap-2"
+                >
+                  <Download className="w-4 h-4 text-[#FBBF24]" />
+                  সম্পূর্ণ গঠনতন্ত্র (PDF) ডাউনলোড
+                </a>
+              </>
+            ) : (
+              <span className="px-4 py-2 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                বর্তমানে কোনো গঠনতন্ত্র PDF আপলোড করা হয়নি।
+              </span>
+            )}
             <button
               onClick={() => window.print()}
               className="px-5 py-2.5 rounded-full text-xs sm:text-sm font-semibold border border-slate-300 text-slate-700 hover:bg-slate-100 flex items-center gap-1.5"

@@ -174,9 +174,10 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     setFormSettings(settings);
-    if (settings.constitutionPdfUrl) {
-      setConstitutionPdf(settings.constitutionPdfUrl);
-    }
+    const pdfVal = (settings.constitutionPdfUrl || "").trim();
+    setConstitutionPdf(
+      pdfVal && pdfVal !== "/docs/kusd_constitution_2026.pdf" ? pdfVal : ""
+    );
   }, [settings]);
 
   useEffect(() => {
@@ -226,7 +227,9 @@ export default function AdminDashboardPage() {
   const [clauseNumber, setClauseNumber] = useState("");
   const [clauseContent, setClauseContent] = useState("");
   const [constitutionPdf, setConstitutionPdf] = useState(
-    settings.constitutionPdfUrl || "/docs/kusd_constitution_2026.pdf"
+    settings.constitutionPdfUrl && settings.constitutionPdfUrl !== "/docs/kusd_constitution_2026.pdf"
+      ? settings.constitutionPdfUrl
+      : ""
   );
   const [constitutionUploading, setConstitutionUploading] = useState(false);
   const [constitutionUploadStatus, setConstitutionUploadStatus] = useState<{
@@ -320,12 +323,17 @@ export default function AdminDashboardPage() {
   // ==========================================
 
   // Save Settings & General Secretary Signature
-  const handleSaveSettings = (e: React.FormEvent) => {
+  const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateSettings({
+    const res = await updateSettings({
       ...formSettings,
       constitutionPdfUrl: constitutionPdf,
     });
+    if (!res.success) {
+      alert(res.message || "সেটিংস সংরক্ষণ করতে সমস্যা হয়েছে।");
+      return;
+    }
+    refreshData().catch(() => {});
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 2500);
   };
@@ -2229,25 +2237,33 @@ export default function AdminDashboardPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <a
-                    href={constitutionPdf}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-4 py-2 rounded-2xl text-xs font-bold bg-emerald-50 text-[#07261B] border border-emerald-200 hover:bg-emerald-100 flex items-center gap-1.5"
-                  >
-                    <FileText className="w-4 h-4 text-emerald-700" />
-                    <span>প্রিভিউ দেখুন</span>
-                  </a>
-                  <a
-                    href={constitutionPdf}
-                    download="kusd_constitution_2026.pdf"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-4 py-2 rounded-2xl text-xs font-bold bg-[#07261B] text-[#FBBF24] hover:bg-[#0c402e] shadow-sm flex items-center gap-2"
-                  >
-                    <FileDown className="w-4 h-4 text-[#FBBF24]" />
-                    <span>বর্তমান PDF ডাউনলোড</span>
-                  </a>
+                  {constitutionPdf && constitutionPdf !== "/docs/kusd_constitution_2026.pdf" ? (
+                    <>
+                      <a
+                        href={constitutionPdf}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-4 py-2 rounded-2xl text-xs font-bold bg-emerald-50 text-[#07261B] border border-emerald-200 hover:bg-emerald-100 flex items-center gap-1.5"
+                      >
+                        <FileText className="w-4 h-4 text-emerald-700" />
+                        <span>প্রিভিউ দেখুন</span>
+                      </a>
+                      <a
+                        href={constitutionPdf}
+                        download="kusd_constitution_2026.pdf"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-4 py-2 rounded-2xl text-xs font-bold bg-[#07261B] text-[#FBBF24] hover:bg-[#0c402e] shadow-sm flex items-center gap-2"
+                      >
+                        <FileDown className="w-4 h-4 text-[#FBBF24]" />
+                        <span>বর্তমান PDF ডাউনলোড</span>
+                      </a>
+                    </>
+                  ) : (
+                    <span className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                      এখনো কোনো PDF আপলোড করা হয়নি
+                    </span>
+                  )}
                 </div>
               </div>
 
