@@ -138,6 +138,7 @@ export default function AdminDashboardPage() {
     deleteGalleryItem,
     smsLogs,
     sendSms,
+    payments,
     clearAllData,
     clearSectionData,
     refreshData,
@@ -173,6 +174,9 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     setFormSettings(settings);
+    if (settings.constitutionPdfUrl) {
+      setConstitutionPdf(settings.constitutionPdfUrl);
+    }
   }, [settings]);
 
   useEffect(() => {
@@ -180,6 +184,13 @@ export default function AdminDashboardPage() {
       setSiteOrigin(window.location.origin);
     }
   }, []);
+
+  useEffect(() => {
+    if (activeTab === "hub" || activeTab === "members" || activeTab === "payments") {
+      refreshData().catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
 
   // 2. Add Offline Member Modal state
   const [showAddOfflineModal, setShowAddOfflineModal] = useState(false);
@@ -217,6 +228,12 @@ export default function AdminDashboardPage() {
   const [constitutionPdf, setConstitutionPdf] = useState(
     settings.constitutionPdfUrl || "/docs/kusd_constitution_2026.pdf"
   );
+  const [constitutionUploading, setConstitutionUploading] = useState(false);
+  const [constitutionUploadStatus, setConstitutionUploadStatus] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
+  const [memberPdfFilter, setMemberPdfFilter] = useState<"all" | "online" | "offline">("all");
 
   // 4. Committee CMS state
   const [committeeSubTab, setCommitteeSubTab] = useState<"executive" | "advisory">("executive");
@@ -311,6 +328,279 @@ export default function AdminDashboardPage() {
     });
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 2500);
+  };
+
+  // Upload Constitution PDF to Supabase Storage (`documents` bucket)
+  const handleUploadConstitutionPdf = async (file: File) => {
+    setConstitutionUploadStatus(null);
+    const isPdf =
+      file.type === "application/pdf" ||
+      file.name.toLowerCase().endsWith(".pdf");
+    if (!isPdf) {
+      setConstitutionUploadStatus({
+        type: "error",
+        message: "শুধুমাত্র PDF (.pdf) ফাইল আপলোড করা যাবে।",
+      });
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setConstitutionUploadStatus({
+        type: "error",
+        message: "ফাইলের আকার সর্বোচ্চ ১৫ মেগাবাইট (15MB) হতে পারবে।",
+      });
+      return;
+    }
+
+    setConstitutionUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+
+      const res = await fetch("/api/admin/upload-constitution", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || !data.success || !data.url) {
+        setConstitutionUploadStatus({
+          type: "error",
+          message: data.message || "PDF আপলোড করতে সমস্যা হয়েছে।",
+        });
+        return;
+      }
+
+      setConstitutionPdf(data.url);
+      updateSettings({ constitutionPdfUrl: data.url });
+      refreshData().catch(() => {});
+      setConstitutionUploadStatus({
+        type: "success",
+        message: data.message || "গঠনতন্ত্রের PDF সফলভাবে আপলোড ও সংরক্ষণ হয়েছে!",
+      });
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 3000);
+    } catch {
+      setConstitutionUploadStatus({
+        type: "error",
+        message: "নেটওয়ার্ক ত্রুটির কারণে PDF আপলোড ব্যর্থ হয়েছে।",
+      });
+    } finally {
+      setConstitutionUploading(false);
+    }
+  };
+
+  // Download All Members PDF List (Online + Offline)
+  const handleDownloadMembersPdf = () => {
+    const filtered = members.filter((m) => {
+      if (memberPdfFilter === "online") return !m.is_offline_entry;
+      if (memberPdfFilter === "offline") return Boolean(m.is_offline_entry);
+      return true;
+    });
+
+    const filterLabel =
+      memberPdfFilter === "online"
+        ? "শুধুমাত্র অনলাইন সদস্য"
+        : memberPdfFilter === "offline"
+        ? "শুধুমাত্র অফলাইন সদস্য"
+        : "সকল সদস্য (অনলাইন + অফলাইন)";
+
+    const escapeHtml = (val: unknown) =>
+      String(val ?? "—")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
+    const memberTypeLabel = (t?: string) => {
+      if (t === "lifetime") return "আজীবন সদস্য";
+      if (t === "donor") return "দাতা সদস্য";
+      return "সাধারণ সদস্য";
+    };
+
+    const printDate = new Date().toLocaleDateString("bn-BD", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    });
+
+    const rowsHtml =
+      filtered.length === 0
+        ? `<tr><td colspan="6" style="text-align:center;padding:24px;color:#64748b;">এই ক্যাটাগরিতে কোনো অনুমোদিত সদস্য পাওয়া যায়নি।</td></tr>`
+        : filtered
+            .map((m, idx) => {
+              const modeBadge = m.is_offline_entry
+                ? `<span class="badge badge-offline">অফলাইন</span>`
+                : `<span class="badge badge-online">অনলাইন</span>`;
+              return `
+                <tr>
+                  <td style="text-align:center;">${idx + 1}</td>
+                  <td class="mono">${escapeHtml(m.member_no || "—")}</td>
+                  <td><strong>${escapeHtml(m.full_name || "—")}</strong></td>
+                  <td>${escapeHtml(memberTypeLabel(m.member_type))} ${modeBadge}</td>
+                  <td class="mono">${escapeHtml(m.phone || "—")}</td>
+                  <td class="mono">${escapeHtml(m.nid_no || "—")}</td>
+                </tr>`;
+            })
+            .join("");
+
+    const html = `<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <title>সদস্যদের পূর্ণাঙ্গ তালিকা - ঢাকাস্থ কিশোরগঞ্জ উপজেলা সমিতি, নীলফামারী</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Hind Siliguri", "Noto Sans Bengali", Arial, sans-serif;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .header {
+      text-align: center;
+      border-bottom: 2.5px solid #07261B;
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      color: #07261B;
+    }
+    .header h2 {
+      margin: 4px 0 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: #065f46;
+    }
+    .meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 12px;
+      margin-bottom: 14px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11.5px;
+    }
+    th, td {
+      border: 1px solid #cbd5e1;
+      padding: 7px 8px;
+      text-align: left;
+      vertical-align: middle;
+    }
+    th {
+      background: #07261B;
+      color: #FBBF24;
+      font-weight: 700;
+      font-size: 12px;
+    }
+    tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+    }
+    .badge {
+      display: inline-block;
+      margin-left: 4px;
+      padding: 1px 6px;
+      border-radius: 9999px;
+      font-size: 9.5px;
+      font-weight: 700;
+    }
+    .badge-online {
+      background: #d1fae5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+    }
+    .badge-offline {
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fde68a;
+    }
+    @media print {
+      .no-print { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>ঢাকাস্থ কিশোরগঞ্জ উপজেলা সমিতি, নীলফামারী</h1>
+    <h2>সদস্যদের পূর্ণাঙ্গ তালিকা</h2>
+  </div>
+  <div class="meta">
+    <div><strong>ফিল্টার:</strong> ${escapeHtml(filterLabel)}</div>
+    <div><strong>মোট সদস্য:</strong> ${filtered.length} জন</div>
+    <div><strong>প্রিন্টের তারিখ:</strong> ${escapeHtml(printDate)}</div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:52px;text-align:center;">ক্রমিক নং</th>
+        <th style="width:105px;">সদস্য আইডি নম্বর</th>
+        <th>নাম</th>
+        <th style="width:155px;">সদস্যের ধরন</th>
+        <th style="width:105px;">মোবাইল নম্বর</th>
+        <th style="width:125px;">এনআইডি নম্বর</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml}
+    </tbody>
+  </table>
+  <script>
+    window.onload = function() {
+      setTimeout(function() { window.print(); }, 450);
+    };
+  </script>
+</body>
+</html>`;
+
+    const popup = window.open("", "_blank", "width=1024,height=768");
+    if (popup) {
+      popup.document.open();
+      popup.document.write(html);
+      popup.document.close();
+      return;
+    }
+
+    // Fallback hidden iframe if popup blocked
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    document.body.appendChild(iframe);
+    const doc = iframe.contentWindow?.document;
+    if (doc) {
+      doc.open();
+      doc.write(html);
+      doc.close();
+      setTimeout(() => {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+        setTimeout(() => document.body.removeChild(iframe), 2000);
+      }, 600);
+    }
   };
 
   // Add Offline Member Handler
@@ -1395,6 +1685,35 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
 
+              {/* Members PDF List Download Control Bar */}
+              <div className="mb-5 p-3.5 sm:p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[#07261B]">
+                  <FileDown className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span>সদস্য তালিকা PDF ডাউনলোড (A4)</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={memberPdfFilter}
+                    onChange={(e) =>
+                      setMemberPdfFilter(e.target.value as "all" | "online" | "offline")
+                    }
+                    className="px-3 py-2 rounded-xl border border-emerald-300 bg-white text-xs font-semibold text-[#07261B] outline-none"
+                  >
+                    <option value="all">সকল সদস্য (অনলাইন + অফলাইন)</option>
+                    <option value="online">শুধুমাত্র অনলাইন সদস্য</option>
+                    <option value="offline">শুধুমাত্র অফলাইন সদস্য</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleDownloadMembersPdf}
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-[#07261B] text-[#FBBF24] hover:bg-[#0c402e] shadow-xs transition-all flex items-center gap-1.5"
+                  >
+                    <FileDown className="w-3.5 h-3.5 text-[#FBBF24]" />
+                    <span>সদস্য তালিকা PDF ডাউনলোড</span>
+                  </button>
+                </div>
+              </div>
+
               {/* Search Bar */}
               <div className="relative mb-6">
                 <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
@@ -1613,7 +1932,23 @@ export default function AdminDashboardPage() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  {pendingMembers.map((applicant) => (
+                  {pendingMembers.map((applicant) => {
+                    const linkedPayment = payments.find(
+                      (p) => p.member_id === applicant.id
+                    );
+                    const payMethod =
+                      linkedPayment?.payment_method ||
+                      (linkedPayment as any)?.method ||
+                      applicant.payment_method ||
+                      "bKash";
+                    const payTrxId =
+                      linkedPayment?.trx_id ||
+                      applicant.trx_id ||
+                      "প্রদান করা হয়নি";
+                    const payAmount =
+                      linkedPayment?.amount ?? applicant.fee_amount ?? 500;
+
+                    return (
                     <div
                       key={applicant.id}
                       className="border border-slate-200 rounded-3xl p-5 bg-slate-50/50 hover:bg-white hover:shadow-md transition-all space-y-3"
@@ -1632,7 +1967,11 @@ export default function AdminDashboardPage() {
                         </div>
 
                         <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
-                          {applicant.member_type === "lifetime" ? "আজীবন (১০,০০০৳)" : "সাধারণ (৫০০৳)"}
+                          {applicant.member_type === "lifetime"
+                            ? "আজীবন (১০,০০০৳)"
+                            : applicant.member_type === "donor"
+                            ? "দাতা (৫০,০০০৳)"
+                            : "সাধারণ (৫০০৳)"}
                         </span>
                       </div>
 
@@ -1641,19 +1980,19 @@ export default function AdminDashboardPage() {
                         <div className="flex items-center justify-between font-semibold">
                           <span className="text-slate-600">মেথড:</span>
                           <span className="uppercase font-bold text-[#07261B]">
-                            {applicant.payment_method || "bKash"}
+                            {payMethod}
                           </span>
                         </div>
                         <div className="flex items-center justify-between">
                           <span className="text-slate-600">TrxID:</span>
                           <span className="font-mono font-bold text-rose-700 bg-white px-2 py-0.5 rounded border border-rose-200">
-                            {applicant.trx_id || "BKSH12345678"}
+                            {payTrxId}
                           </span>
                         </div>
                         <div className="flex items-center justify-between">
                           <span className="text-slate-600">ফি:</span>
                           <span className="font-bold text-slate-800">
-                            ৳ {applicant.fee_amount || 500}/-
+                            ৳ {payAmount}/-
                           </span>
                         </div>
                       </div>
@@ -1678,7 +2017,8 @@ export default function AdminDashboardPage() {
                         </button>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
@@ -1888,33 +2228,71 @@ export default function AdminDashboardPage() {
                   </p>
                 </div>
 
-                <a
-                  href={constitutionPdf}
-                  download="kusd_constitution_2026.pdf"
-                  className="px-4 py-2 rounded-2xl text-xs font-bold bg-[#07261B] text-[#FBBF24] hover:bg-[#0c402e] shadow-sm flex items-center gap-2"
-                >
-                  <FileDown className="w-4 h-4 text-[#FBBF24]" />
-                  <span>বর্তমান PDF ডাউনলোড</span>
-                </a>
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={constitutionPdf}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2 rounded-2xl text-xs font-bold bg-emerald-50 text-[#07261B] border border-emerald-200 hover:bg-emerald-100 flex items-center gap-1.5"
+                  >
+                    <FileText className="w-4 h-4 text-emerald-700" />
+                    <span>প্রিভিউ দেখুন</span>
+                  </a>
+                  <a
+                    href={constitutionPdf}
+                    download="kusd_constitution_2026.pdf"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2 rounded-2xl text-xs font-bold bg-[#07261B] text-[#FBBF24] hover:bg-[#0c402e] shadow-sm flex items-center gap-2"
+                  >
+                    <FileDown className="w-4 h-4 text-[#FBBF24]" />
+                    <span>বর্তমান PDF ডাউনলোড</span>
+                  </a>
+                </div>
               </div>
+
+              {constitutionUploadStatus && (
+                <div
+                  className={`mb-4 p-3 rounded-2xl text-xs font-semibold border flex items-center justify-between ${
+                    constitutionUploadStatus.type === "success"
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                      : "bg-rose-50 border-rose-200 text-rose-700"
+                  }`}
+                >
+                  <span>{constitutionUploadStatus.message}</span>
+                  <button
+                    type="button"
+                    onClick={() => setConstitutionUploadStatus(null)}
+                    className="text-[11px] font-bold underline ml-3"
+                  >
+                    বন্ধ করুন
+                  </button>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                 <div>
                   <label className="font-semibold text-slate-700 block mb-1">
-                    কম্পিউটার থেকে PDF ফাইল আপলোড:
+                    কম্পিউটার থেকে PDF ফাইল আপলোড (সর্বোচ্চ ১৫MB):
                   </label>
                   <input
                     type="file"
-                    accept=".pdf"
+                    accept="application/pdf,.pdf"
+                    disabled={constitutionUploading}
                     onChange={(e) => {
-                      if (e.target.files && e.target.files[0]) {
-                        setConstitutionPdf(`/docs/${e.target.files[0].name}`);
-                        setSaveSuccess(true);
-                        setTimeout(() => setSaveSuccess(false), 2500);
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        handleUploadConstitutionPdf(file);
+                        e.target.value = "";
                       }
                     }}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-[#07261B] file:text-[#FBBF24]"
+                    className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-[#07261B] file:text-[#FBBF24] disabled:opacity-60"
                   />
+                  {constitutionUploading && (
+                    <p className="text-[11px] font-bold text-emerald-700 mt-1.5 animate-pulse">
+                      Supabase Storage-এ PDF আপলোড হচ্ছে, অনুগ্রহ করে অপেক্ষা করুন...
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -1935,6 +2313,17 @@ export default function AdminDashboardPage() {
                       সেভ
                     </button>
                   </div>
+                  <p className="text-[11px] text-slate-500 mt-1.5 truncate">
+                    বর্তমান লিংক:{" "}
+                    <a
+                      href={constitutionPdf}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-emerald-700 font-semibold hover:underline"
+                    >
+                      {constitutionPdf}
+                    </a>
+                  </p>
                 </div>
               </div>
             </div>

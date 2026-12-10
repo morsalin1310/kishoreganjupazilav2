@@ -1,13 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useSiteStore } from "@/lib/siteStore";
 import { BookOpen, Download, Search, ChevronDown, ChevronUp, FileText, CheckCircle2, ExternalLink } from "lucide-react";
 
 export default function ConstitutionPage() {
-  const { clauses, settings } = useSiteStore();
+  const { clauses, settings, refreshData } = useSiteStore();
   const [openClause, setOpenClause] = useState<number | null>(0);
   const [searchTerm, setSearchTerm] = useState("");
+
+  useEffect(() => {
+    refreshData().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const pdfUrl = settings.constitutionPdfUrl || "/docs/kusd_constitution_2026.pdf";
 
   const filteredClauses = clauses.filter(
     (c) =>
@@ -34,7 +41,16 @@ export default function ConstitutionPage() {
 
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <a
-              href={settings.constitutionPdfUrl || "/docs/kusd_constitution_2026.pdf"}
+              href={pdfUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-emerald-50 text-[#07261B] border border-emerald-200 hover:bg-emerald-100 shadow-xs transition-all flex items-center gap-2"
+            >
+              <ExternalLink className="w-4 h-4 text-[#07261B]" />
+              গঠনতন্ত্র PDF দেখুন
+            </a>
+            <a
+              href={pdfUrl}
               download="kusd_constitution_2026.pdf"
               target="_blank"
               rel="noopener noreferrer"
@@ -51,6 +67,48 @@ export default function ConstitutionPage() {
             </button>
           </div>
         </div>
+
+        {/* Embedded PDF Preview (Desktop & Mobile accessible) */}
+        {pdfUrl && (
+          <div className="mb-8 bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
+            <div className="px-4 sm:px-6 py-3 bg-emerald-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[#07261B]">
+                <FileText className="w-4 h-4 text-emerald-700" />
+                <span>অফিশিয়াল গঠনতন্ত্র PDF প্রিভিউ</span>
+              </div>
+              <a
+                href={pdfUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-bold text-emerald-700 hover:underline flex items-center gap-1"
+              >
+                <span>পূর্ণ পর্দায় খুলুন</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+            <div className="hidden sm:block w-full h-[520px] bg-slate-100">
+              <iframe
+                src={pdfUrl}
+                title="কিশোরগঞ্জ উপজেলা সমিতি গঠনতন্ত্র PDF"
+                className="w-full h-full border-0"
+              />
+            </div>
+            <div className="sm:hidden p-4 text-center space-y-2 bg-slate-50">
+              <p className="text-xs text-slate-600">
+                মোবাইল ডিভাইসে সম্পূর্ণ গঠনতন্ত্র পড়তে বা ডাউনলোড করতে নিচের বাটনে ট্যাপ করুন:
+              </p>
+              <a
+                href={pdfUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#07261B] text-[#FBBF24] text-xs font-bold"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>PDF খুলুন / ডাউনলোড</span>
+              </a>
+            </div>
+          </div>
+        )}
 
         {/* Search Filter */}
         <div className="relative mb-8">

@@ -16,6 +16,7 @@ import {
   GalleryItem,
   SmsLog,
   WelfareApplication,
+  PaymentRecord,
 } from "./types";
 import {
   isSupabaseConfigured,
@@ -38,6 +39,7 @@ const SMS_LOGS_KEY = "kusd_sms_logs_v4";
 const BLOOD_REQ_KEY = "kusd_blood_req_v4";
 const CURRENT_USER_KEY = "kusd_current_user_v4";
 const WELFARE_KEY = "kusd_welfare_v4";
+const PAYMENTS_KEY = "kusd_payments_v4";
 
 export function generateUuid(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -122,6 +124,7 @@ export function useSiteStore() {
   const [smsLogs, setSmsLogsState] = useState<SmsLog[]>([]);
   const [bloodRequests, setBloodRequestsState] = useState<BloodRequest[]>([]);
   const [welfareApplications, setWelfareApplicationsState] = useState<WelfareApplication[]>([]);
+  const [payments, setPaymentsState] = useState<PaymentRecord[]>([]);
   const [currentUser, setCurrentUserState] = useState<MemberProfile | null>(null);
   const [isLoaded, setIsLoaded] = useState(false);
 
@@ -143,6 +146,7 @@ export function useSiteStore() {
     setSmsLogsState(safeReadLocal<SmsLog[]>(SMS_LOGS_KEY, []));
     setBloodRequestsState(safeReadLocal<BloodRequest[]>(BLOOD_REQ_KEY, []));
     setWelfareApplicationsState(safeReadLocal<WelfareApplication[]>(WELFARE_KEY, []));
+    setPaymentsState(safeReadLocal<PaymentRecord[]>(PAYMENTS_KEY, []));
     setCurrentUserState(safeReadLocal<MemberProfile | null>(CURRENT_USER_KEY, null));
   };
 
@@ -189,7 +193,10 @@ export function useSiteStore() {
         window.location.pathname.startsWith("/admin") &&
         !window.location.pathname.startsWith("/admin/login")
       ) {
-        const adminRes = await fetch("/api/admin/data", { cache: "no-store" });
+        const adminRes = await fetch("/api/admin/data", {
+          cache: "no-store",
+          headers: { "Cache-Control": "no-store, no-cache" },
+        });
         if (adminRes.ok) {
           const adminData = await adminRes.json();
           if (Array.isArray(adminData.allMembers)) {
@@ -203,6 +210,10 @@ export function useSiteStore() {
             setPendingMembersState(pendingList);
             safeWriteLocal(MEMBERS_KEY, approvedList);
             safeWriteLocal(PENDING_MEMBERS_KEY, pendingList);
+          }
+          if (Array.isArray(adminData.payments)) {
+            setPaymentsState(adminData.payments);
+            safeWriteLocal(PAYMENTS_KEY, adminData.payments);
           }
           if (Array.isArray(adminData.smsLogs)) {
             setSmsLogsState(adminData.smsLogs);
@@ -1161,6 +1172,7 @@ export function useSiteStore() {
     deleteGalleryItem,
     smsLogs,
     sendSms,
+    payments,
     clearAllData,
     clearSectionData,
     refreshData,

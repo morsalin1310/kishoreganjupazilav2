@@ -108,6 +108,45 @@ export async function insertSupabasePayment(payment: any): Promise<boolean> {
   }
 }
 
+export async function getSupabasePayments(): Promise<PaymentRecord[] | null> {
+  if (!isSupabaseConfigured()) return null;
+  try {
+    const { data, error } = await supabase
+      .from("payments")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.warn("Supabase payments fetch error:", error.message);
+      return null;
+    }
+    return (data || []) as PaymentRecord[];
+  } catch (err) {
+    console.error("Supabase payments connection error:", err);
+    return null;
+  }
+}
+
+export async function fetchAdminDashboardData(): Promise<{
+  success: boolean;
+  configured?: boolean;
+  allMembers?: MemberProfile[] | null;
+  payments?: any[] | null;
+  smsLogs?: any[] | null;
+} | null> {
+  if (typeof window === "undefined") return null;
+  try {
+    const res = await fetch("/api/admin/data", {
+      cache: "no-store",
+      headers: { "Cache-Control": "no-store, no-cache" },
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
 // ==========================================
 // 3. Site Settings Service
 // ==========================================

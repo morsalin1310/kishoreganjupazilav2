@@ -6,6 +6,7 @@ import {
 } from "@/lib/supabaseAdmin";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 function getClient() {
   return getSupabaseAdminClient() || getSupabaseAnonServerClient();
@@ -80,26 +81,61 @@ export async function GET(request: Request) {
         .order("created_at", { ascending: false }),
     ]);
 
+    const rawPayments = paymentsRes.error ? null : paymentsRes.data || [];
+    const paymentByMemberId = new Map<string, any>();
+    if (Array.isArray(rawPayments)) {
+      for (const p of rawPayments) {
+        if (p?.member_id && !paymentByMemberId.has(p.member_id)) {
+          paymentByMemberId.set(p.member_id, p);
+        }
+      }
+    }
+
     const normalizedMembers = membersRes.error
       ? null
-      : (membersRes.data || []).map((m: any) => ({
-          ...m,
-          password: m.password_hash || "",
-          created_at:
-            typeof m.created_at === "string"
-              ? m.created_at.slice(0, 10)
-              : new Date().toISOString().slice(0, 10),
-          approved_at:
-            typeof m.approved_at === "string" ? m.approved_at.slice(0, 10) : undefined,
-        }));
+      : (membersRes.data || []).map((m: any) => {
+          const linkedPayment = paymentByMemberId.get(m.id);
+          return {
+            ...m,
+            password: m.password_hash || "",
+            payment_method: m.payment_method || linkedPayment?.method || "bkash",
+            trx_id: m.trx_id || linkedPayment?.trx_id || "",
+            fee_amount: Number(m.fee_amount ?? linkedPayment?.amount ?? 500),
+            created_at:
+              typeof m.created_at === "string"
+                ? m.created_at.slice(0, 10)
+                : new Date().toISOString().slice(0, 10),
+            approved_at:
+              typeof m.approved_at === "string" ? m.approved_at.slice(0, 10) : undefined,
+          };
+        });
 
-    return NextResponse.json({
-      success: true,
-      configured: true,
-      allMembers: normalizedMembers,
-      smsLogs: smsRes.error ? null : smsRes.data || [],
-      payments: paymentsRes.error ? null : paymentsRes.data || [],
-    });
+    const normalizedPayments = Array.isArray(rawPayments)
+      ? rawPayments.map((p: any) => ({
+          ...p,
+          payment_method: p.payment_method || p.method || "bkash",
+          amount: Number(p.amount || 0),
+          created_at:
+            typeof p.created_at === "string"
+              ? p.created_at.slice(0, 10)
+              : new Date().toISOString().slice(0, 10),
+        }))
+      : null;
+
+    return NextResponse.json(
+      {
+        success: true,
+        configured: true,
+        allMembers: normalizedMembers,
+        smsLogs: smsRes.error ? null : smsRes.data || [],
+        payments: normalizedPayments,
+      },
+      {
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+        },
+      }
+    );
   } catch {
     return NextResponse.json({ success: true, configured: false });
   }
